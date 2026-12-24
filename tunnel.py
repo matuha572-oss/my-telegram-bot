@@ -56,6 +56,15 @@ def getcmd():
     open(CMD, "w").close()
     return jsonify(cmds)
 
+def send_command(type_, value=None):
+    obj = {"type": type_, "ts": int(time.time())}
+    if value is not None:
+        obj["value"] = value
+    _append_jsonl(CMD, obj)
+
+def get_reports():
+    return _read_jsonl(LOG)
+
 def _run_tunnel():
     try:
         p = subprocess.Popen(
