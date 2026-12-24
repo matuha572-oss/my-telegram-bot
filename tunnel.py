@@ -2,14 +2,14 @@ import os
 import json
 import threading
 import time
+import subprocess
 from flask import Flask, request, jsonify, send_from_directory
 
 app = Flask(__name__)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG = os.path.join(BASE_DIR, "reports.jsonl")
 CMD = os.path.join(BASE_DIR, "commands.jsonl")
-HTML = os.path.join(BASE_DIR, "index.html")
-ADMIN_HTML = os.path.join(BASE_DIR, "admin.html")
+URL_FILE = os.path.join(BASE_DIR, "tunnel_url.txt")
 
 def _read_jsonl(path):
     if not os.path.exists(path):
@@ -32,8 +32,11 @@ def admin():
 @app.route("/collect", methods=["POST"])
 def collect():
     data = request.get_json(force=True, silent=True) or {}
-    _append_jsonl(LOG, {"ip": request.remote_addr, "at": time.strftime("%Y-%m-%d %H:%M:%S"),
-                        "body": data})
+    _append_jsonl(LOG, {
+        "ip": request.remote_addr,
+        "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "body": data
+    })
     return jsonify({"ok": True})
 
 @app.route("/reports")
@@ -53,29 +56,31 @@ def getcmd():
     open(CMD, "w").close()
     return jsonify(cmds)
 
+def _run_tunnel():
+    try:
+        p = subprocess.Popen(
+            ["npx", "-y", "localtunnel", "--port", "8090"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        )
+        for line in p.stdout:
+            if "your url is:" in line:
+                url = line.split("your url is:")[1].strip()
+                with open(URL_FILE, "w") as f:
+                    f.write(url)
+                break
+    except Exception as e:
+        with open(URL_FILE, "w") as f:
+            f.write("ERR: " + str(e))
+
 def start_servers():
-    threading.Thread(target=lambda: app.run(host="0.0.0.0", port=8090, debug=False, use_reloader=False),
-                     daemon=True).start()
-    # туннель через localtunnel (npm должен быть на образе Render)
-    def tunnel():
-        try:
-            import subprocess
-            p = subprocess.Popen(["npx", "-y", "localtunnel", "--port", "8090"],
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            for line in p.stdout:
-                if "your url is:" in line:
-                    url = line.split("your url is:")[1].strip()
-                    with open(os.path.join(BASE_DIR, "tunnel_url.txt"), "w") as f:
-                        f.write(url)
-                    break
-        except Exception as e:
-            with open(os.path.join(BASE_DIR, "tunnel_url.txt"), "w") as f:
-                f.write("ERR: " + str(e))
-    threading.Thread(target=tunnel, daemon=True).start()
+    threading.Thread(
+        target=lambda: app.run(host="0.0.0.0", port=8090, debug=False, use_reloader=False),
+        daemon=True
+    ).start()
+    threading.Thread(target=_run_tunnel, daemon=True).start()
 
 def get_tunnel_url():
-    p = os.path.join(BASE_DIR, "tunnel_url.txt")
-    if not os.path.exists(p):
+    if not os.path.exists(URL_FILE):
         return None
-    with open(p) as f:
+    with open(URL_FILE) as f:
         return f.read().strip()
