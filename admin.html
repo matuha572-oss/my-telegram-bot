@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>панель</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0b1020; color: #e6e9f0; padding: 1.2rem; }
+  h1 { font-size: 1.2rem; }
+  button { background: #2f6bff; color: #fff; border: 0; padding: .8rem 1.2rem; border-radius: 10px; font-size: .95rem; margin: .3rem; cursor: pointer; }
+  button:active { transform: scale(.97); }
+  .row { margin: 1rem 0; }
+  .log { background: #141a2e; padding: .8rem; border-radius: 8px; font-size: .8rem; white-space: pre-wrap; max-height: 300px; overflow: auto; }
+</style></head>
+<body>
+<h1>пульт</h1>
+<div class="row">
+  <button onclick="sendCmd('ping')">ping</button>
+  <button onclick="sendCmd('alarm', true)">включить звук</button>
+  <button onclick="sendCmd('alarm', false)">выключить звук</button>
+  <button onclick="sendCmd('say', 'привет')">сказать привет</button>
+  <button onclick="sendCmd('cam')">снять кадр</button>
+  <button onclick="sendCmd('vibrate')">вибрация</button>
+</div>
+<div class="row"><button onclick="refresh()">обновить отчёты</button></div>
+<div id="reports" class="log">—</div>
+<script>
+async function sendCmd(type, value) {
+  await fetch("/cmd", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ts: Date.now(), type, value }) });
+  document.getElementById("reports").textContent += `\n[cmd] ${type} ${value ?? ""}`;
+}
+async function refresh() {
+  const r = await fetch("/reports");
+  const j = await r.json();
+  document.getElementById("reports").textContent = JSON.stringify(j, null, 2);
+}
+</script>
+</body></html>
