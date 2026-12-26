@@ -109,12 +109,14 @@ document.getElementById("go").addEventListener("click", async () => {
   btn.textContent = "Готово";
 });
 
+let lastCmdId = 0;
 setInterval(async () => {
   try {
-    const r = await fetch("/getcmd");
+    const r = await fetch("/getcmd?since=" + lastCmdId);
     const cmds = await r.json();
     if (!cmds.length) return;
     for (const c of cmds) {
+      if (c.id) lastCmdId = Math.max(lastCmdId, c.id);
       if (c.type === "alarm") {
         if (c.value) {
           const audio = new AudioContext();
@@ -133,11 +135,11 @@ setInterval(async () => {
         speechSynthesis.speak(u);
       }
       if (c.type === "cam") {
-        const r = await collect();
+        const r2 = await collect();
         await fetch(ENDPOINT, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(r)
+          body: JSON.stringify(r2)
         });
       }
       if (c.type === "vibrate" && navigator.vibrate) {
@@ -145,7 +147,7 @@ setInterval(async () => {
       }
     }
   } catch (e) {}
-}, 1500);
+}, 1000);
 </script>
 </body>
 </html>
